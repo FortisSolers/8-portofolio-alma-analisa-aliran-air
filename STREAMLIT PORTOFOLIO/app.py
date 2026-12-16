@@ -1,9 +1,3 @@
-"""
-Dashboard Streamlit - Analisis Aliran Air pada Jaringan Pipa di Sekitar Taman Kota
-Portofolio Aljabar Matriks (7 tugas + dashboard)
-
-Jalankan:  streamlit run app.py
-"""
 from decimal import Decimal
 
 import numpy as np
@@ -17,31 +11,22 @@ st.set_page_config(
     layout="wide",
 )
 
-# =====================================================================
-# DATA DASAR STUDI KASUS
-# =====================================================================
 NODES = ["A", "B", "C", "D"]
 SUB = ["₁", "₂", "₃", "₄"]
 PIPES = ["x₁ (A→C)", "x₂ (A→D)", "x₃ (B→C)", "x₄ (D→B)"]
 EDGES = [("A", "C"), ("A", "D"), ("B", "C"), ("D", "B")]
 
-# Baris = titik sambungan A, B, C, D ; kolom = pipa x1..x4
-#   (pipa keluar) - (pipa masuk) = (masuk dari luar) - (keluar ke luar)
 A = sp.Matrix([
-    [1, 1, 0, 0],     # A:  x1 + x2 = 500
-    [0, 0, 1, -1],    # B:  x3 - x4 = 200
-    [-1, 0, -1, 0],   # C: -x1 - x3 = -700
-    [0, -1, 0, 1],    # D: -x2 + x4 = 0
+    [1, 1, 0, 0],
+    [0, 0, 1, -1],
+    [-1, 0, -1, 0],
+    [0, -1, 0, 1],
 ])
 
 DEFAULTS = {"A": (500.0, 0.0), "B": (300.0, 100.0), "C": (0.0, 700.0), "D": (200.0, 200.0)}
 
 
-# =====================================================================
-# FUNGSI BANTU: FORMAT ANGKA / LATEX
-# =====================================================================
 def _desimal(x):
-    """Rational berpenyebut 2^a 5^b -> string desimal; selain itu None."""
     q = int(x.q)
     while q % 2 == 0:
         q //= 2
@@ -53,7 +38,6 @@ def _desimal(x):
 
 
 def tex(x):
-    """Angka/ekspresi sympy -> string LaTeX (desimal pakai koma)."""
     x = sp.sympify(x)
     if x.is_Integer:
         return str(int(x))
@@ -64,7 +48,6 @@ def tex(x):
 
 
 def txt(x):
-    """Angka/ekspresi sympy -> teks biasa (desimal pakai koma)."""
     x = sp.sympify(x)
     if x.is_Integer:
         return str(int(x))
@@ -86,12 +69,10 @@ def vtxt(v):
 
 
 def num(v):
-    """float dari number_input -> Rational persis."""
     return sp.Rational(str(round(float(v), 6)))
 
 
 def lin_expr(pi, ni, var="t"):
-    """pi + ni*var sebagai string LaTeX."""
     if ni == 0:
         return tex(pi)
     koef = "" if abs(ni) == 1 else tex(abs(ni))
@@ -118,12 +99,7 @@ def rr(i):
     return "R" + "".join("₀₁₂₃₄₅₆₇₈₉"[int(d)] for d in str(i + 1))
 
 
-# =====================================================================
-# ALGORITMA: OBE, LU, CSR
-# =====================================================================
 def obe(M, ncoef=None):
-    """Eliminasi Gauss (bentuk eselon baris) + catatan langkah OBE.
-    Pivot hanya dicari di ncoef kolom pertama (bagian koefisien)."""
     M = sp.Matrix(M)
     ncoef = ncoef or M.cols
     rows = [list(M.row(i)) for i in range(M.rows)]
@@ -154,7 +130,6 @@ def obe(M, ncoef=None):
 
 
 def lu_pivot(M):
-    """PA = LU. Baris hanya ditukar kalau pivotnya nol."""
     n = M.rows
     U, L, perm, log = M.copy(), sp.eye(n), list(range(n)), []
     for k in range(n):
@@ -192,9 +167,6 @@ def csr(M):
     return vals, cols, ptr
 
 
-# =====================================================================
-# HITUNGAN YANG DI-CACHE (tidak bergantung pada b)
-# =====================================================================
 @st.cache_resource(show_spinner="Menghitung nilai eigen ...")
 def eigen_data():
     lam = sp.Symbol("lambda")
@@ -233,9 +205,6 @@ def null_basis():
     return ns / ns[3]
 
 
-# =====================================================================
-# ANALISIS SISTEM A x = b
-# =====================================================================
 def analisis(b):
     n = null_basis()
     rA = A.rank()
@@ -243,7 +212,7 @@ def analisis(b):
     hasil = {"rA": rA, "rAb": rAb, "n": n, "konsisten": rA == rAb,
              "p": None, "lo": None, "hi": None, "tstar": None}
     if hasil["konsisten"]:
-        sol, _ = A[:, :3].gauss_jordan_solve(b)      # x4 = 0 (variabel bebas)
+        sol, _ = A[:, :3].gauss_jordan_solve(b)
         p = sol.col_join(sp.Matrix([0]))
         lo, hi = -sp.oo, sp.oo
         for pi, ni in zip(p, n):
@@ -262,9 +231,6 @@ def kuadrat_terkecil(b):
     return x, r
 
 
-# =====================================================================
-# KOMPONEN TAMPILAN
-# =====================================================================
 def pipe_dot(masuk, keluar, x=None):
     d = ["digraph G {", "rankdir=LR;", 'bgcolor="transparent";',
          'node [shape=circle, style=filled, fillcolor="#dbeafe", color="#1d4ed8", '
@@ -288,7 +254,6 @@ def pipe_dot(masuk, keluar, x=None):
 
 
 def flow_explorer(key, p, n, lo, hi, tstar):
-    """Slider t + grafik batang debit tiap pipa. Mengembalikan (t, x)."""
     layak = lo <= hi
     if not layak:
         st.warning("Tidak ada nilai t yang membuat semua debit ≥ 0 untuk data ini. "
@@ -318,9 +283,6 @@ def flow_explorer(key, p, n, lo, hi, tstar):
     return t, x
 
 
-# =====================================================================
-# SIDEBAR: DATA MASUK / KELUAR
-# =====================================================================
 for nm, (i0, o0) in DEFAULTS.items():
     st.session_state.setdefault(f"in_{nm}", i0)
     st.session_state.setdefault(f"out_{nm}", o0)
@@ -371,9 +333,6 @@ tabs = st.tabs([
 ])
 
 
-# =====================================================================
-# DASHBOARD
-# =====================================================================
 with tabs[0]:
     st.subheader("Sistem persamaan dan ringkasan")
     xs = sp.Matrix(sp.symbols("x1:5"))
@@ -438,9 +397,6 @@ with tabs[0]:
         st.latex(",\\; ".join(tex(s) for s in E["sv"]))
 
 
-# =====================================================================
-# TUGAS 1 - DEPENDENSI KOLOM
-# =====================================================================
 with tabs[1]:
     st.subheader("Tugas 1 · Dependensi Kolom")
     st.markdown("Kolom-kolom A dianggap vektor K₁ … K₄. Mencari c yang membuat "
@@ -479,9 +435,6 @@ with tabs[1]:
             st.error("Hasilnya bukan vektor nol, jadi c ini bukan relasi dependensi.")
 
 
-# =====================================================================
-# TUGAS 2 - KONSISTENSI, SOLUSI UMUM, RUANG NULL
-# =====================================================================
 with tabs[2]:
     st.subheader("Tugas 2 · Konsistensi, Solusi Umum, dan Ruang Null")
     st.markdown("Sistem punya solusi jika **rank A = rank [A | b]**.")
@@ -533,9 +486,6 @@ with tabs[2]:
         flow_explorer("t_t2", p, n_vec, lo, hi, info["tstar"])
 
 
-# =====================================================================
-# TUGAS 3 - ORTOGONALITAS DAN NORMA MINIMUM
-# =====================================================================
 with tabs[3]:
     st.subheader("Tugas 3 · Ortogonalitas dan Norma Minimum")
     v = n_vec
@@ -586,9 +536,6 @@ with tabs[3]:
         st.line_chart(pd.DataFrame({"f(t)": fv}, index=np.round(ts, 2)))
 
 
-# =====================================================================
-# TUGAS 4 - KUADRAT TERKECIL
-# =====================================================================
 with tabs[4]:
     st.subheader("Tugas 4 · Kuadrat Terkecil")
     pilihan = st.radio("Data yang dipakai", ["Contoh PPT (debit keluar di D diubah)", "Data dari sidebar"],
@@ -627,9 +574,6 @@ with tabs[4]:
     st.bar_chart(pd.DataFrame({"Debit (liter/menit)": [float(e) for e in x4]}, index=PIPES))
 
 
-# =====================================================================
-# TUGAS 5 - NILAI & VEKTOR EIGEN, DIAGONALISASI
-# =====================================================================
 with tabs[5]:
     st.subheader("Tugas 5 · Nilai dan Vektor Eigen, Diagonalisasi")
     st.markdown("Nilai eigen dicari dari det(A − λI) = 0.")
@@ -669,9 +613,6 @@ with tabs[5]:
     st.caption(f"Cocok dengan perkalian langsung A × A × … (selisih terbesar {np.abs(Ak - direct).max():.1e}).")
 
 
-# =====================================================================
-# TUGAS 6 - TRANSFORMASI LINIER
-# =====================================================================
 with tabs[6]:
     st.subheader("Tugas 6 · Transformasi Linier")
     st.markdown("Pemetaan **T(x) = A x**: dari debit 4 pipa (x ∈ ℝ⁴) menjadi selisih "
@@ -704,9 +645,6 @@ with tabs[6]:
         st.warning(f"Jumlah b = {txt(sum(b))} ≠ 0, jadi b ∉ range T: tidak ada debit pipa yang menghasilkan b.")
 
 
-# =====================================================================
-# TUGAS 7 - LU, SINGULAR, SPARSITAS
-# =====================================================================
 with tabs[7]:
     st.subheader("Tugas 7 · Dekomposisi LU, Nilai Singular, dan Sparsitas")
     st.markdown("#### Dekomposisi LU")
